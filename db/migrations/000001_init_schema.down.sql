@@ -1,0 +1,11 @@
+-- Rollback v1 schema
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS booking_seats;
+DROP TABLE IF EXISTS bookings;
+DROP TABLE IF EXISTS showtimes;
+DROP TABLE IF EXISTS seats;
+DROP TABLE IF EXISTS studios;
+DROP TABLE IF EXISTS cinemas;
+DROP TABLE IF EXISTS movies;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS schema_migrations;

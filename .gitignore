@@ -1,0 +1,23 @@
+# Dependencies & build artifacts
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/api/bin/
+apps/api/tmp/
+*.exe
+*.test
+*.out
+*.tsbuildinfo
+next-env.d.ts
+coverage.txt
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

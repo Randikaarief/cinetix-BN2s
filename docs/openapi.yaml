@@ -1,0 +1,309 @@
+openapi: 3.0.3
+info:
+  title: CineTix Cinema Ticketing API
+  version: 1.0.0
+  description: |
+    REST API untuk Sistem Pemesanan Tiket Bioskop (CineTix).
+    Menggunakan autentikasi JWT berbasis httpOnly cookie (`cinetix_token`) atau Bearer token.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local Development
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: cinetix_token
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: SEAT_TAKEN
+            message:
+              type: string
+              example: Kursi sudah dipesan atau sedang dikunci pengguna lain.
+            details:
+              type: object
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Daftar akun pelanggan baru
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201": { description: Akun berhasil dibuat }
+        "409": { description: Email sudah terdaftar }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Masuk dengan email & password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Login berhasil, cookie sesi diset }
+        "401": { description: Kredensial salah }
+  /auth/demo:
+    post:
+      tags: [Auth]
+      summary: Login 1-klik akun demo (customer / admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [customer, admin] }
+      responses:
+        "200": { description: Login demo berhasil }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Hapus cookie sesi
+      responses:
+        "200": { description: Logout berhasil }
+  /me:
+    get:
+      tags: [Auth]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Profil pengguna saat ini
+      responses:
+        "200": { description: Profil pengguna }
+  /movies:
+    get:
+      tags: [Movies]
+      summary: Daftar film (Now Playing / Coming Soon)
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [now_playing, coming_soon, all] }
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+      responses:
+        "200": { description: Daftar film }
+  /movies/{id}:
+    get:
+      tags: [Movies]
+      summary: Detail film beserta trailer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Detail film }
+        "404": { description: Film tidak ditemukan }
+  /movies/{id}/showtimes:
+    get:
+      tags: [Movies]
+      summary: Jadwal tayang terfilter per kota, cabang, dan tanggal (WIB)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+        - in: query
+          name: city
+          schema: { type: string }
+        - in: query
+          name: cinema_id
+          schema: { type: integer }
+        - in: query
+          name: date
+          schema: { type: string, example: "2026-12-08" }
+      responses:
+        "200": { description: Jadwal dikelompokkan per bioskop dan studio }
+  /cinemas:
+    get:
+      tags: [Cinemas]
+      summary: Daftar bioskop dan kota
+      parameters:
+        - in: query
+          name: city
+          schema: { type: string }
+      responses:
+        "200": { description: Daftar bioskop }
+  /showtimes/{id}/seats:
+    get:
+      tags: [Showtimes]
+      summary: Peta kursi studio beserta status (available/locked/sold/disabled)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Peta kursi dan harga per kursi }
+  /bookings:
+    post:
+      tags: [Bookings]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Buat booking pending dan kunci 1-6 kursi selama 10 menit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [showtime_id, seat_ids]
+              properties:
+                showtime_id: { type: integer }
+                seat_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items: { type: integer }
+      responses:
+        "201": { description: Booking pending dibuat }
+        "409": { description: Kursi sudah dipesan atau dikunci (SEAT_TAKEN) }
+  /bookings/{id}:
+    get:
+      tags: [Bookings]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Detail booking dan countdown expires_at
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Detail booking }
+  /bookings/{id}/pay:
+    post:
+      tags: [Payments]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Bayar booking (simulasi atau Midtrans Snap)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Pembayaran berhasil / Snap token diterbitkan }
+        "409": { description: Booking sudah kedaluwarsa atau sudah dibayar }
+  /bookings/{id}/cancel:
+    post:
+      tags: [Bookings]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Batalkan booking pending dan bebaskan kursi
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Booking dibatalkan }
+  /me/bookings:
+    get:
+      tags: [Bookings]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Riwayat pesanan pengguna
+      responses:
+        "200": { description: Daftar riwayat pesanan }
+  /payments/midtrans/webhook:
+    post:
+      tags: [Payments]
+      summary: Webhook notifikasi pembayaran Midtrans
+      responses:
+        "200": { description: Notifikasi diproses secara idempoten }
+        "401": { description: Signature tidak valid }
+  /admin/cinemas:
+    post:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Tambah cabang bioskop
+      responses:
+        "201": { description: Bioskop dibuat }
+  /admin/cinemas/{id}/studios:
+    post:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Tambah studio dan auto-generate kursi
+      responses:
+        "201": { description: Studio dan kursi dibuat }
+  /admin/seats/{id}:
+    patch:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Ubah tipe (regular/vip), multiplier, atau status aktif kursi
+      responses:
+        "200": { description: Kursi diperbarui }
+  /admin/showtimes:
+    get:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Daftar jadwal tayang
+      responses:
+        "200": { description: Daftar jadwal }
+    post:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Buat jadwal tayang (menolak 409 jika bentrok)
+      responses:
+        "201": { description: Jadwal dibuat }
+        "409": { description: Jadwal bentrok }
+  /admin/movies/sync:
+    post:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Sinkron film dari TMDB API
+      responses:
+        "200": { description: Sinkronisasi selesai }
+  /admin/checkin:
+    post:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Validasi dan check-in tiket QR secara atomik
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qr_token]
+              properties:
+                qr_token: { type: string }
+      responses:
+        "200": { description: Tiket valid dan ditandai terpakai }
+        "409": { description: Tiket sudah pernah dipakai }
+        "422": { description: Belum dibayar atau di luar jendela waktu tayang }
+  /admin/reports/summary:
+    get:
+      tags: [Admin]
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      summary: Ringkasan penjualan harian dan okupansi studio
+      responses:
+        "200": { description: Laporan ringkas }
